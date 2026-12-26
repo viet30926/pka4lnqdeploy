@@ -274,3 +274,13 @@ export function useBlobUrl(url: string | null) {
   }, [url]);
   return { src, failed };
 }
+
+export function VastHomeLink() {
+  return (
+    <a href="https://home.vast75.workers.dev/" target="_blank" rel="noopener"
+      className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-white px-4 text-sm font-medium text-navy-900 hover:bg-brand-50">
+      <img src="/favicon.svg" alt="" className="size-5" />
+      Trang chủ VAST75
+    </a>
+  );
+}

@@ -311,4 +311,6 @@ npm run typecheck && npm run lint && npm test && npm run build
 
 Làm bằng ❤️ cho lớp 12A4 · THPT Lương Ngọc Quyến
 
+© 2026 VAST75. Bảo lưu mọi quyền.
+
 </div>

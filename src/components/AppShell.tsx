@@ -7,7 +7,7 @@ import {
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { ROLE_LABELS, type Role } from '../../shared/constants';
-import { Skeleton, useToast } from './ui';
+import { Skeleton, useToast, VastHomeLink } from './ui';
 
 interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean }
 const NAV: Record<Role, { title?: string; items: NavItem[] }[]> = {
@@ -112,6 +112,10 @@ export function AppShell() {
       </header>
 
       <main key={loc.pathname} className="mx-auto max-w-7xl animate-fade-up px-4 py-6 lg:px-8"><Suspense fallback={<div role="status" aria-label="Đang tải" className="space-y-4"><Skeleton className="h-10 w-64" /><Skeleton className="h-64" /></div>}><Outlet /></Suspense></main>
+      <footer className="flex flex-col items-center gap-3 px-4 pb-6 text-center text-xs text-muted">
+        <VastHomeLink />
+        © 2026 VAST75. Bảo lưu mọi quyền.
+      </footer>
     </div>
   );
 }

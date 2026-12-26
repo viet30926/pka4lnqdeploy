@@ -6,7 +6,7 @@ import { Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import type { z } from 'zod';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { Button, Card, Field, Input, Notice, PageHeader, useToast } from '@/components/ui';
+import { Button, Card, Field, Input, Notice, PageHeader, useToast, VastHomeLink } from '@/components/ui';
 import { changePasswordSchema, loginSchema, setupSchema } from '../../shared/schemas';
 
 function PasswordInput({ id, invalid, ...rest }: { id: string; invalid: boolean } & React.InputHTMLAttributes<HTMLInputElement>) {
@@ -36,7 +36,7 @@ function AuthLayout({ title, subtitle, children }: { title: string; subtitle: st
           <h2 className="text-4xl font-semibold leading-tight tracking-tight">Đăng ký phúc khảo trực tuyến</h2>
           <p className="mt-4 text-sky-100/80">Nộp yêu cầu, tải minh chứng thanh toán và theo dõi trạng thái xác minh ngay trên một nền tảng duy nhất.</p>
         </div>
-        <p className="relative text-xs text-sky-200/60">© Lớp 12A4 · THPT Lương Ngọc Quyến</p>
+        <p className="relative text-xs text-sky-200/60">© 2026 VAST75. Bảo lưu mọi quyền.</p>
       </div>
       <div className="flex items-center justify-center bg-canvas px-4 py-10">
         <div className="w-full max-w-md">
@@ -44,6 +44,8 @@ function AuthLayout({ title, subtitle, children }: { title: string; subtitle: st
           <h1 className="text-2xl font-semibold tracking-tight text-navy-900">{title}</h1>
           <p className="mt-1 text-sm text-muted">{subtitle}</p>
           <Card className="mt-6 p-6">{children}</Card>
+          <div className="mt-6 flex justify-center"><VastHomeLink /></div>
+          <p className="mt-3 text-center text-xs text-muted lg:hidden">© 2026 VAST75. Bảo lưu mọi quyền.</p>
         </div>
       </div>
     </div>
