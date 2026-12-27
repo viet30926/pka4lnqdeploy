@@ -201,7 +201,7 @@ describe('periods and registrations', () => {
     const subs = await teacher.get('/api/subjects');
     const byName = (n: string) => subs.data.items.find((s: any) => s.name === n).id as string;
     toan = byName('Toán');
-    van = byName('Ngữ văn');
+    van = byName('Ngữ Văn');
     anh = byName('Tiếng Anh');
     const body = {
       name: 'Cuối kì I',
@@ -268,7 +268,7 @@ describe('periods and registrations', () => {
     const list = await s.get('/api/requests');
     expect(list.data.total).toBe(3);
     const scores = Object.fromEntries(list.data.items.map((r: any) => [r.subjectName, r.publishedScore]));
-    expect(scores).toEqual({ Toán: '7,0', 'Ngữ văn': '8,25', 'Tiếng Anh': '9,8' });
+    expect(scores).toEqual({ Toán: '7,0', 'Ngữ Văn': '8,25', 'Tiếng Anh': '9,8' });
     expect(list.data.items.every((r: any) => r.status === 'PENDING_VERIFICATION')).toBe(true);
     const dup = await s.call('POST', '/api/requests', proofForm({ periodId, examNumber: sbd(2), paymentMethod: 'BANK_TRANSFER', items: [{ subjectId: toan, publishedScore: '5', component: 'ESSAY' }] }, {}));
     expect(dup.status).toBe(409);
@@ -334,7 +334,7 @@ describe('teacher verification and export data', () => {
     const all = (await teacher.get(`/api/requests?periodId=${periodId}&pageSize=100&sort=examNumber&dir=asc`)).data;
     expect(all.total).toBe(4);
     const toanReq = all.items.find((r: any) => r.subjectName === 'Toán' && r.examNumber === sbd(2));
-    const vanReq = all.items.find((r: any) => r.subjectName === 'Ngữ văn');
+    const vanReq = all.items.find((r: any) => r.subjectName === 'Ngữ Văn');
     const anhReq = all.items.find((r: any) => r.subjectName === 'Tiếng Anh');
 
     const img = await teacher.get(`/api/requests/${toanReq.id}/proof`);
@@ -362,16 +362,16 @@ describe('teacher verification and export data', () => {
     const mine = (await s.get('/api/requests')).data.items;
     const byStatus = Object.fromEntries(mine.map((r: any) => [r.subjectName, r]));
     expect(byStatus['Toán'].status).toBe('VERIFIED');
-    expect(byStatus['Ngữ văn'].status).toBe('NEEDS_UPDATE');
-    expect(byStatus['Ngữ văn'].teacherMessage).toBe('Ảnh chuyển khoản bị mờ');
-    expect(byStatus['Ngữ văn'].canResubmit).toBe(true);
+    expect(byStatus['Ngữ Văn'].status).toBe('NEEDS_UPDATE');
+    expect(byStatus['Ngữ Văn'].teacherMessage).toBe('Ảnh chuyển khoản bị mờ');
+    expect(byStatus['Ngữ Văn'].canResubmit).toBe(true);
     expect(byStatus['Tiếng Anh'].status).toBe('REJECTED');
     expect(byStatus['Tiếng Anh'].canResubmit).toBe(false);
     expect((await s.post(`/api/requests/${byStatus['Toán'].id}/resubmit`, undefined)).status).toBeGreaterThanOrEqual(400);
 
-    const re = await s.call('POST', `/api/requests/${byStatus['Ngữ văn'].id}/resubmit`, proofForm({ examNumber: sbd(2), publishedScore: '8,5', component: 'ESSAY', paymentMethod: 'BANK_TRANSFER' }, {}));
+    const re = await s.call('POST', `/api/requests/${byStatus['Ngữ Văn'].id}/resubmit`, proofForm({ examNumber: sbd(2), publishedScore: '8,5', component: 'ESSAY', paymentMethod: 'BANK_TRANSFER' }, {}));
     expect(re.status).toBe(200);
-    const after = (await s.get(`/api/requests/${byStatus['Ngữ văn'].id}`)).data;
+    const after = (await s.get(`/api/requests/${byStatus['Ngữ Văn'].id}`)).data;
     expect(after.status).toBe('PENDING_VERIFICATION');
     expect(after.publishedScore).toBe('8,5');
 
@@ -527,8 +527,8 @@ describe('six review subjects and re-audit fixes', () => {
   it('offers exactly the six subjects and rejects near-duplicate names', async () => {
     const items = (await teacher.get('/api/subjects')).data.items;
     expect(items.filter((s: any) => s.isActive).map((s: any) => s.name).sort())
-      .toEqual(['Hóa học', 'Lịch sử', 'Ngữ văn', 'Tiếng Anh', 'Toán', 'Vật lí']);
-    expect((await teacher.call('POST', '/api/subjects', { name: 'Hoá Học' })).status).toBe(409);
+      .toEqual(['Hoá Học', 'Lịch Sử', 'Ngữ Văn', 'Tiếng Anh', 'Toán', 'Vật Lí']);
+    expect((await teacher.call('POST', '/api/subjects', { name: 'Hóa học' })).status).toBe(409);
     expect((await teacher.call('PATCH', `/api/subjects/${toan}`, { name: 'NGỮ VĂN' })).status).toBe(409);
   });
   it('rejects impossible academic years and start times', async () => {

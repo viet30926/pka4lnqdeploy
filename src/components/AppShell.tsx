@@ -2,7 +2,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   BookOpen, CalendarRange, ClipboardCheck, FileSpreadsheet, FlaskConical, GraduationCap, KeyRound, LayoutDashboard, LogOut, Menu, ScrollText,
-  ShieldCheck, UserCog, X, FilePlus2, ListChecks, type LucideIcon,
+  UserCog, X, FilePlus2, ListChecks, type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
@@ -38,7 +38,7 @@ NAV.ADMIN = [
 function Brand() {
   return (
     <div className="flex items-center gap-3">
-      <div className="grid size-10 place-items-center rounded-xl bg-white/10 ring-1 ring-white/20"><ShieldCheck className="size-5 text-sky-200" aria-hidden /></div>
+      <img src="/favicon.svg" alt="" className="size-10 rounded-xl ring-1 ring-white/20" />
       <div className="leading-tight">
         <p className="text-[15px] font-semibold text-white">Phúc khảo 12A4</p>
         <p className="text-xs text-sky-200/80">THPT Lương Ngọc Quyến</p>

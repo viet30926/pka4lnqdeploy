@@ -15,7 +15,7 @@ function makeRows(n: number): ExportRow[] {
   return Array.from({ length: n }, (_, i) => ({
     studentNumber: `12${String(i).padStart(4, '0')}`,
     fullName: `Nguyễn Văn ${i + 1}`,
-    subject: ['Toán', 'Ngữ văn', 'Tiếng Anh'][i % 3]!,
+    subject: ['Toán', 'Ngữ Văn', 'Tiếng Anh'][i % 3]!,
     component: (['MULTIPLE_CHOICE', 'ESSAY', 'BOTH'] as const)[i % 3]!,
     publishedScore: ['9,8', '6,5', '7,0', '8,25'][i % 4]!,
     note: i === 2 ? 'Đã nộp lệ phí' : '',
@@ -45,7 +45,7 @@ describe('workbook export from the original template', () => {
     const ws = await open(await buildWorkbook(template(), period, makeRows(3)));
     const r = (n: number) => [1, 2, 3, 4, 5, 6, 7, 8].map((c) => ws.getRow(n).getCell(c).value);
     expect(r(11)).toEqual([1, '120000', 'Nguyễn Văn 1', 'Toán', 'X', null, '9,8', null]); // trắc nghiệm
-    expect(r(12)).toEqual([2, '120001', 'Nguyễn Văn 2', 'Ngữ văn', null, 'X', '6,5', null]); // tự luận
+    expect(r(12)).toEqual([2, '120001', 'Nguyễn Văn 2', 'Ngữ Văn', null, 'X', '6,5', null]); // tự luận
     expect(r(13)).toEqual([3, '120002', 'Nguyễn Văn 3', 'Tiếng Anh', 'X', 'X', '7,0', 'Đã nộp lệ phí']); // cả hai
     expect(ws.getCell('A3').value).toBe('KIỂM TRA CUỐI KÌ I NĂM HỌC 2026 - 2027');
   });

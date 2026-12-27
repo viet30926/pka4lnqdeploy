@@ -81,7 +81,7 @@ admin.get('/diagnostics', async (c) => {
 
 const DEMO_NAMES = ['Nguyễn Minh Anh', 'Trần Quốc Bảo', 'Lê Thị Cẩm Tú', 'Phạm Đức Dũng', 'Hoàng Thu Hà', 'Vũ Thành Long'];
 const DEMO_SCENARIOS = [
-  'Đã có 2 yêu cầu: Toán đã xác minh, Ngữ văn đang chờ xác minh.',
+  'Đã có 2 yêu cầu: Toán đã xác minh, Ngữ Văn đang chờ xác minh.',
   'Có yêu cầu cần bổ sung: dùng để quay cảnh học sinh cập nhật và gửi lại.',
   'Có yêu cầu bị từ chối kèm lý do.',
   'Có 1 yêu cầu đang chờ: dùng để quay cảnh giáo viên xác minh.',
@@ -163,10 +163,10 @@ admin.post('/demo', async (c) => {
   type Sample = { student: number; subject: string; score: string; hundredths: number; status: 'PENDING_VERIFICATION' | 'VERIFIED' | 'NEEDS_UPDATE' | 'REJECTED'; message?: string; component: 'ESSAY' | 'BOTH' | 'MULTIPLE_CHOICE' };
   const samples: Sample[] = [
     { student: 0, subject: 'Toán', score: '7,0', hundredths: 700, status: 'VERIFIED', component: 'ESSAY' },
-    { student: 0, subject: 'Ngữ văn', score: '6,5', hundredths: 650, status: 'PENDING_VERIFICATION', component: 'BOTH' },
+    { student: 0, subject: 'Ngữ Văn', score: '6,5', hundredths: 650, status: 'PENDING_VERIFICATION', component: 'BOTH' },
     { student: 1, subject: 'Toán', score: '5,75', hundredths: 575, status: 'NEEDS_UPDATE', message: 'Em ghi sai điểm đã công bố, vui lòng kiểm tra lại.', component: 'ESSAY' },
     { student: 2, subject: 'Tiếng Anh', score: '8,2', hundredths: 820, status: 'REJECTED', message: 'Chưa nộp lệ phí phúc khảo.', component: 'MULTIPLE_CHOICE' },
-    { student: 3, subject: 'Vật lí', score: '6,0', hundredths: 600, status: 'PENDING_VERIFICATION', component: 'BOTH' },
+    { student: 3, subject: 'Vật Lí', score: '6,0', hundredths: 600, status: 'PENDING_VERIFICATION', component: 'BOTH' },
   ];
   samples.forEach((sm, k) => {
     const subjectId = sid(sm.subject, k);

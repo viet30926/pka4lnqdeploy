@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import type { z } from 'zod';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -29,7 +29,7 @@ function AuthLayout({ title, subtitle, children }: { title: string; subtitle: st
         <div aria-hidden className="absolute -right-24 -top-24 size-96 rounded-full bg-brand-500/20 blur-3xl" />
         <div aria-hidden className="absolute -bottom-32 -left-16 size-96 rounded-full bg-sky-400/10 blur-3xl" />
         <div className="relative flex items-center gap-3">
-          <div className="grid size-11 place-items-center rounded-xl bg-white/10 ring-1 ring-white/20"><ShieldCheck className="size-5 text-sky-200" /></div>
+          <img src="/favicon.svg" alt="" className="size-11 rounded-xl ring-1 ring-white/20" />
           <div className="leading-tight"><p className="font-semibold">Trường THPT Lương Ngọc Quyến</p><p className="text-sm text-sky-200/80">Lớp 12A4</p></div>
         </div>
         <div className="relative max-w-md">
@@ -40,7 +40,7 @@ function AuthLayout({ title, subtitle, children }: { title: string; subtitle: st
       </div>
       <div className="flex items-center justify-center bg-canvas px-4 py-10">
         <div className="w-full max-w-md">
-          <div className="mb-6 lg:hidden flex items-center gap-2 text-navy-900"><ShieldCheck className="size-6 text-brand-600" /><span className="font-semibold">Phúc khảo 12A4</span></div>
+          <div className="mb-6 lg:hidden flex items-center gap-2 text-navy-900"><img src="/favicon.svg" alt="" className="size-8" /><span className="font-semibold">Phúc khảo 12A4</span></div>
           <h1 className="text-2xl font-semibold tracking-tight text-navy-900">{title}</h1>
           <p className="mt-1 text-sm text-muted">{subtitle}</p>
           <Card className="mt-6 p-6">{children}</Card>
