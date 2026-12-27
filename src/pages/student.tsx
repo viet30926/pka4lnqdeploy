@@ -21,6 +21,7 @@ export function StudentDashboard() {
   const { user, student } = useAuth();
   const summary = useAsync(() => api.get<Summary>('/requests/summary'), []);
   const periods = useAsync(fetchPeriods, []);
+  const [now] = useState(() => Date.now());
   const recent = useAsync(() => api.get<Page<ReviewRequest>>(`/requests${qs({ pageSize: 5 })}`), []);
   return (
     <>
@@ -52,7 +53,9 @@ export function StudentDashboard() {
                   <p className="font-medium text-navy-900">{p.name} · {p.academicYear}</p>
                   <p className="mt-1 flex items-center gap-1.5 text-sm text-muted"><CalendarClock className="size-4" />Hạn đăng ký: {formatVnDateTime(p.registrationDeadline)}</p>
                 </div>
-                {p.isAccepting ? <Link to={`/register?period=${p.id}`}><Button icon={FilePlus2}>Đăng ký</Button></Link> : <Badge className="bg-red-50 text-red-700 ring-red-200">Đã hết hạn</Badge>}
+                {p.isAccepting ? <Link to={`/register?period=${p.id}`}><Button icon={FilePlus2}>Đăng ký</Button></Link>
+                  : p.startsAt && Date.parse(p.startsAt) > now ? <Badge className="bg-amber-50 text-amber-800 ring-amber-200">Mở từ {formatVnDateTime(p.startsAt)}</Badge>
+                  : <Badge className="bg-red-50 text-red-700 ring-red-200">Đã hết hạn</Badge>}
               </li>))}</ul>}
         </Card>
         <Card>
@@ -142,7 +145,11 @@ export function RegisterPage() {
   const open = periods.data?.items.filter((p) => p.isAccepting) ?? [];
   const period = open.find((p) => p.id === periodId) ?? (open.length === 1 && !periodId ? open[0] : undefined);
   const mine = useAsync(() => (period ? api.get<Page<ReviewRequest>>(`/requests${qs({ periodId: period.id, pageSize: 100 })}`) : Promise.resolve(undefined)), [period?.id, done]);
-  const taken = new Set(mine.data?.items.map((r) => r.subjectId));
+  // useAsync keeps the previous period's rows while loading; never read SBD or taken subjects from them.
+  const mineRows = mine.data?.items.filter((r) => r.periodId === period?.id) ?? [];
+  const taken = new Set(mineRows.map((r) => r.subjectId));
+  const [now] = useState(() => Date.now());
+  const upcoming = periods.data?.items.filter((p) => p.startsAt && Date.parse(p.startsAt) > now) ?? [];
   const available = period?.subjects.filter((s) => !taken.has(s.id)) ?? [];
 
   const { register, control, handleSubmit, watch, reset, setValue, formState: { errors, isSubmitting } } = useForm<RegForm>({
@@ -155,7 +162,7 @@ export function RegisterPage() {
 
   useEffect(() => { if (period?.id) setValue('periodId', period.id); }, [period?.id, setValue]);
   // The SBD is fixed per exam: once a student has registered in this period it is prefilled and locked.
-  const lockedSbd = mine.data?.items.find((r) => r.status !== 'REJECTED')?.examNumber ?? '';
+  const lockedSbd = mineRows.find((r) => r.status !== 'REJECTED')?.examNumber ?? '';
   useEffect(() => { if (lockedSbd) setValue('examNumber', lockedSbd); }, [lockedSbd, setValue]);
 
   if (periods.loading) return <Skeleton className="h-96" />;
@@ -168,7 +175,11 @@ export function RegisterPage() {
         <h1 className="text-xl font-semibold text-navy-900">{SUCCESS_MESSAGE}</h1>
         <p className="mt-2 text-sm text-muted">Bạn có thể theo dõi trạng thái trong mục “Yêu cầu của tôi”.</p>
         <div className="mt-6 flex justify-center gap-2"><Link to="/my-requests"><Button>Xem yêu cầu của tôi</Button></Link>
-          <Button variant="secondary" onClick={() => { setDone(false); setProof(null); reset(); }}>Đăng ký thêm môn</Button></div>
+          <Button variant="secondary" onClick={() => {
+            setDone(false); setProof(null);
+            // Keep the period and SBD: their effects do not re-run when the values have not changed.
+            reset({ periodId: period?.id ?? '', examNumber: lockedSbd, paymentMethod: 'BANK_TRANSFER', items: [{ subjectId: '', publishedScore: '', component: 'ESSAY' }] }, { keepDefaultValues: true });
+          }}>Đăng ký thêm môn</Button></div>
       </Card>
     );
   }
@@ -176,6 +187,7 @@ export function RegisterPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Đăng ký phúc khảo" description="Chọn đợt, thêm các môn cần phúc khảo và hoàn tất thanh toán." />
+      {upcoming.length > 0 && <div className="mb-4"><Notice tone="info">{upcoming.map((p) => <p key={p.id}>Đợt “{p.name}” mở đăng ký từ {formatVnDateTime(p.startsAt!)}.</p>)}</Notice></div>}
       {!open.length ? <Card><EmptyState icon={CalendarClock} title="Hiện không có đợt phúc khảo nào đang nhận đăng ký" description="Vui lòng quay lại khi giáo viên mở đợt mới." /></Card> : (
         <form noValidate className="space-y-6" onSubmit={handleSubmit(async (v) => {
           setServerError(''); setProofError('');
@@ -199,7 +211,7 @@ export function RegisterPage() {
           <Card className="space-y-4 p-5">
             <h2 className="font-semibold text-navy-900">2. Đợt và môn phúc khảo</h2>
             <Field label="Đợt phúc khảo" required>{(id) => (
-              <Select id={id} value={period?.id ?? ''} onChange={(e) => { setPeriodId(e.target.value); setValue('periodId', e.target.value); setValue('items', [{ subjectId: '', publishedScore: '', component: 'ESSAY' }]); }}>
+              <Select id={id} value={period?.id ?? ''} onChange={(e) => { setPeriodId(e.target.value); setValue('periodId', e.target.value); setValue('examNumber', ''); setProof(null); setProofError(''); setValue('items', [{ subjectId: '', publishedScore: '', component: 'ESSAY' }]); }}>
                 <option value="" disabled>Chọn đợt…</option>
                 {open.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.academicYear}</option>)}
               </Select>)}</Field>
@@ -303,7 +315,7 @@ export function MyRequestsPage() {
               <div className="flex shrink-0 items-center gap-3"><StatusBadge status={r.status} />{r.canResubmit && <Button size="sm" onClick={() => setEdit(r)}>Cập nhật</Button>}</div>
             </li>))}</ul>}
       </Card>
-      <ResubmitModal request={edit} onClose={() => setEdit(null)} onDone={list.reload} />
+      <ResubmitModal key={edit?.id ?? 'none'} request={edit} onClose={() => setEdit(null)} onDone={list.reload} />
     </>
   );
 }

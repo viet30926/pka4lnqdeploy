@@ -152,8 +152,10 @@ export function Notice({ tone = 'info', children }: { tone?: 'info' | 'warn' | '
 }
 
 /* ---------- Modal (native <dialog>: focus trap, ESC, inert background) ---------- */
-export function Modal({ open, onClose, title, description, children, footer, wide }: {
+export function Modal({ open, onClose, title, description, children, footer, wide, persistent }: {
   open: boolean; onClose: () => void; title: string; description?: string; children: ReactNode; footer?: ReactNode; wide?: boolean;
+  /** Only the buttons close it (not the backdrop or ESC): for content that cannot be shown again. */
+  persistent?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const openRef = useRef(open);
@@ -169,7 +171,8 @@ export function Modal({ open, onClose, title, description, children, footer, wid
       ref={ref}
       // 'close' also fires after a programmatic close(); only report user-initiated closes (ESC).
       onClose={() => { if (openRef.current) onClose(); }}
-      onClick={(e) => { if (e.target === ref.current) onClose(); }}
+      onClick={(e) => { if (!persistent && e.target === ref.current) onClose(); }}
+      onKeyDown={(e) => { if (persistent && e.key === 'Escape') e.preventDefault(); }}
       className={cn('m-auto max-h-[92dvh] w-[calc(100%-1.5rem)] overflow-hidden rounded-2xl bg-white p-0 text-ink shadow-2xl open:animate-fade-up', wide ? 'max-w-3xl' : 'max-w-lg')}
     >
       {open && (
@@ -262,10 +265,10 @@ export function useBlobUrl(url: string | null) {
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
+    setSrc(null); setFailed(false); // also when url becomes null, so an old image (e.g. another period's QR) never stays
     if (!url) return;
     let revoked = false;
     let objectUrl: string | null = null;
-    setSrc(null); setFailed(false);
     fetch(url, { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('x'))))
       .then((b) => { if (!revoked) { objectUrl = URL.createObjectURL(b); setSrc(objectUrl); } })

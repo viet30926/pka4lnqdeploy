@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUp, ArrowUpDown, Ban, CheckCircle2, ClipboardCheck, ClipboardList, Eye, FileSpreadsheet, History, Image as ImageIcon, MessageSquareWarning, RotateCcw, Search, ShieldAlert, Users, Clock3, CheckCheck, XCircle } from 'lucide-react';
 import { api, ApiError, qs } from '@/lib/api';
@@ -72,7 +72,7 @@ function DetailModal({ id, onClose, onChanged }: { id: string | null; onClose: (
   const info: [string, string][] = r ? [['SBD', r.examNumber], ['Họ và tên', r.studentName], ['Lớp', r.className], ['Đợt', `${r.periodName} · ${r.academicYear}`], ['Môn thi', r.subjectName], ['Điểm đã công bố', r.publishedScore], ['Phần thi phúc khảo', COMPONENT_LABELS[r.component]], ['Hình thức thanh toán', PAYMENT_METHOD_LABELS[r.paymentMethod]], ['Thời gian đăng ký', formatVnDateTime(r.createdAt)]] : [];
   return (
     <Modal open={!!id} onClose={close} wide title="Chi tiết đăng ký" description={r ? `${r.studentName} · ${r.subjectName}` : undefined}
-      footer={r && !pending ? <>{ACTIONS.filter((a) => a.from.includes(r.status)).map((a) => <Button key={a.action} variant={a.variant} icon={a.icon} onClick={() => setPending(a.action)}>{a.label}</Button>)}</> : undefined}>
+      footer={r && !pending ? <>{ACTIONS.filter((a) => a.from.includes(r.status) && (r.canRequestUpdate || (a.action !== 'REQUEST_UPDATE' && a.action !== 'REOPEN'))).map((a) => <Button key={a.action} variant={a.variant} icon={a.icon} onClick={() => setPending(a.action)}>{a.label}</Button>)}</> : undefined}>
       {detail.loading && !r ? <Skeleton className="h-72" /> : detail.error ? <ErrorState message={detail.error} onRetry={detail.reload} /> : r && (
         <div className="grid gap-6 md:grid-cols-2">
           <div className="space-y-5">
@@ -114,6 +114,8 @@ export function RequestsPage() {
   const periods = useAsync(periodsLoader, []);
   const subjects = useAsync(() => api.get<{ items: Subject[] }>('/subjects'), []);
   const list = useAsync(() => api.get<Page<ReviewRequest>>(`/requests${qs({ ...f, q, page, pageSize, sort: sort.key, dir: sort.dir })}`), [f.periodId, f.subjectId, f.paymentMethod, f.status, q, page, sort.key, sort.dir]);
+  // Processing the last rows of the final page leaves it empty: step back instead of showing "nothing found".
+  useEffect(() => { if (!list.loading && page > 1 && list.data?.items.length === 0) setPage(page - 1); }, [list.loading, list.data, page]);
   const set = (k: keyof typeof f, v: string) => { setF((s) => ({ ...s, [k]: v })); setPage(1); };
   const toggle = (key: string) => { setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' })); setPage(1); };
   const SortIcon = ({ k }: { k: string }) => sort.key !== k ? <ArrowUpDown className="size-3.5 opacity-40" /> : sort.dir === 'asc' ? <ArrowUp className="size-3.5" /> : <ArrowDown className="size-3.5" />;

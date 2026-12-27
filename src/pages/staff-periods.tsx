@@ -41,13 +41,22 @@ function PeriodForm({ period, subjects, open, onClose, onSaved }: { period: Peri
     setError(''); setFieldErrors({});
     const deadline = vnLocalToIso(v.registrationDeadline);
     if (!deadline) { setFieldErrors({ registrationDeadline: 'Vui lòng chọn hạn đăng ký.' }); return; }
-    const fee = Number.parseInt(v.feeAmount || '0', 10);
-    const body = { ...v, registrationDeadline: deadline, startsAt: v.startsAt ? vnLocalToIso(v.startsAt) : null, feeAmount: Number.isFinite(fee) ? fee : 0 };
+    // "30000", "30.000" and "30 000" all mean thirty thousand; anything else is refused rather than guessed.
+    const rawFee = v.feeAmount.trim() || '0';
+    if (!/^(\d+|\d{1,3}([., ]\d{3})+)$/.test(rawFee)) { setFieldErrors({ feeAmount: 'Lệ phí chỉ gồm số, ví dụ 30000 hoặc 30.000.' }); return; }
+    const fee = Number(rawFee.replace(/\D/g, ''));
+    const body = { ...v, registrationDeadline: deadline, startsAt: v.startsAt ? vnLocalToIso(v.startsAt) : null, feeAmount: fee };
     try {
       const res = period ? await api.put(`/periods/${period.id}`, body) : await api.post<{ id: string }>('/periods', body);
       const id = period?.id ?? (res as { id: string }).id;
-      if (qrFile) { const fd = new FormData(); fd.set('file', qrFile); await api.post(`/periods/${id}/qr`, fd); }
-      else if (removeQr && period?.hasQr) await api.del(`/periods/${id}/qr`);
+      // The period is already saved here: a QR failure must not leave the form open, or saving again duplicates it.
+      try {
+        if (qrFile) { const fd = new FormData(); fd.set('file', qrFile); await api.post(`/periods/${id}/qr`, fd); }
+        else if (removeQr && period?.hasQr) await api.del(`/periods/${id}/qr`);
+      } catch (e) {
+        toast.error(`Đã lưu đợt nhưng chưa cập nhật được ảnh QR: ${e instanceof ApiError ? e.message : 'lỗi kết nối.'} Bấm “Sửa” để thử lại.`);
+        onSaved(); onClose(); return;
+      }
       toast.success(period ? 'Đã cập nhật đợt phúc khảo.' : 'Đã tạo đợt phúc khảo (bản nháp).');
       onSaved(); onClose();
     } catch (e) {
@@ -106,6 +115,7 @@ export function PeriodsPage() {
   const [editing, setEditing] = useState<Period | null | 'new'>(null);
   const [confirm, setConfirm] = useState<{ period: Period; status?: PeriodStatus; del?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [now] = useState(() => Date.now());
   const changeStatus = async (p: Period, status: PeriodStatus) => {
     try { await api.post(`/periods/${p.id}/status`, { status }); toast.success('Đã cập nhật trạng thái đợt.'); list.reload(); }
     catch (e) { toast.error(e instanceof ApiError ? e.message : 'Không thể cập nhật.'); }
@@ -127,7 +137,7 @@ export function PeriodsPage() {
         : !items.length ? <Card><EmptyState icon={CalendarRange} title="Chưa có đợt phúc khảo" description="Tạo đợt đầu tiên để học sinh bắt đầu đăng ký." action={<Button icon={Plus} onClick={() => setEditing('new')}>Tạo đợt mới</Button>} /></Card>
         : <div className="grid gap-4 lg:grid-cols-2">{items.map((p) => (
           <Card key={p.id} className="flex flex-col p-5">
-            <div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-semibold text-navy-900">{p.name}</h2><p className="text-sm text-muted">Năm học {p.academicYear}</p></div><div className="flex items-center gap-1.5">{p.isDemo && <Badge className="bg-amber-50 text-amber-800 ring-amber-200">DEMO</Badge>}<PeriodBadge status={p.status} /></div></div>
+            <div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-semibold text-navy-900">{p.name}</h2><p className="text-sm text-muted">Năm học {p.academicYear}</p></div><div className="flex items-center gap-1.5">{p.isDemo && <Badge className="bg-amber-50 text-amber-800 ring-amber-200">DEMO</Badge>}{p.status === 'OPEN' && p.startsAt && Date.parse(p.startsAt) > now ? <Badge className="bg-amber-50 text-amber-800 ring-amber-200">Mở từ {formatVnDateTime(p.startsAt)}</Badge> : <PeriodBadge status={p.status} />}</div></div>
             <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
               <div><dt className="text-muted">Hạn đăng ký</dt><dd className="font-medium text-navy-900">{formatVnDateTime(p.registrationDeadline)}</dd></div>
               <div><dt className="text-muted">Lệ phí / môn</dt><dd className="font-medium text-navy-900">{p.feeAmount ? formatVnd(p.feeAmount) : 'Miễn phí'}</dd></div>

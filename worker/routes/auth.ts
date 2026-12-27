@@ -69,7 +69,8 @@ publicAuth.post('/auth/login', async (c) => {
   const blocked =
     (await isRateLimited(c.env, ipKey, 60, WINDOW)) ||
     (await isRateLimited(c.env, userKey, 5, WINDOW)) ||
-    (await isRateLimited(c.env, nameKey, 20, WINDOW));
+    // The account-wide limit only stops addresses that already failed, so strangers cannot lock the owner out.
+    ((await isRateLimited(c.env, nameKey, 20, WINDOW)) && (await isRateLimited(c.env, userKey, 1, WINDOW)));
   if (blocked) {
     throw new ApiError(429, 'Bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau 15 phút.', 'RATE_LIMITED');
   }

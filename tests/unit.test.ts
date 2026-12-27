@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { toStudents } from '../shared/studentList';
 import { parseScore } from '../shared/score';
 import { isoToVnLocal, vnLocalToIso, formatVnDateTime } from '../shared/time';
 import { sniffImage } from '../worker/lib/image';
@@ -93,5 +94,32 @@ describe('Vietnamese name ordering', () => {
     const { compareVietnameseNames } = await import('../shared/vietnamese');
     const names = ['Trần Văn Dũng', 'Nguyễn Văn Bình', 'Lê Thị Bình', 'Đỗ Minh Đăng', 'Phạm Đức Anh', 'Lê Thị Bình', 'Hoàng Ánh'];
     expect([...names].sort(compareVietnameseNames)).toEqual(['Phạm Đức Anh', 'Hoàng Ánh', 'Lê Thị Bình', 'Lê Thị Bình', 'Nguyễn Văn Bình', 'Trần Văn Dũng', 'Đỗ Minh Đăng']);
+  });
+});
+
+describe('student list import', () => {
+  it('finds the name column under title rows and extra columns', () => {
+    const rows = [['DANH SÁCH LỚP'], ['STT', 'Họ và tên học sinh', 'Lớp'], ['1', 'Đỗ Văn Em', '12A4']];
+    expect(toStudents(rows)).toEqual([{ fullName: 'Đỗ Văn Em', className: '12A4' }]);
+    expect(toStudents([['Đỗ Văn Em']])).toEqual([{ fullName: 'Đỗ Văn Em', className: '12A4' }]);
+  });
+  it('refuses to guess when there is no name column', () => {
+    expect(() => toStudents([['STT', 'Học sinh'], ['1', 'Đỗ Văn Em']])).toThrow('Họ và tên');
+    expect(() => toStudents([['1', 'Đỗ Văn Em']])).toThrow('Họ và tên');
+  });
+  it('respects the start time of a period', () => {
+    const p = { status: 'OPEN', registrationDeadline: '2026-12-30T00:00:00.000Z', startsAt: '2026-12-28T00:00:00.000Z' };
+    expect(isAccepting(p, Date.parse('2026-12-27T00:00:00.000Z'))).toBe(false);
+    expect(isAccepting(p, Date.parse('2026-12-29T00:00:00.000Z'))).toBe(true);
+  });
+});
+
+describe('CSV header rows', () => {
+  it('skips a teacher title line and joins split name columns', () => {
+    expect(toStudents([['Họ và tên GVCN: Cô Lan'], ['STT', 'Họ và tên', 'Lớp'], ['1', 'Trần Thị Em', '12A4']]))
+      .toEqual([{ fullName: 'Trần Thị Em', className: '12A4' }]);
+    expect(toStudents([['STT', 'Họ và tên đệm', 'Tên', 'Lớp'], ['1', 'Trần Thị', 'Em', '12A4']])[0]!.fullName).toBe('Trần Thị Em');
+    expect(toStudents([['STT', 'Họ và tên', '', 'Lớp'], ['1', 'Trần Thị', 'Em', '12A4']])[0]!.fullName).toBe('Trần Thị Em');
+    expect(toStudents([['Họ và tên', '', 'Lớp'], ['Trần Thị Em', 'lớp trưởng', '12A4']])[0]!.fullName).toBe('Trần Thị Em');
   });
 });

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Copy, Download, FileUp, GraduationCap, KeyRound, Pencil, Plus, Search, UserCheck, UserX, XCircle } from 'lucide-react';
 import { api, ApiError, qs } from '@/lib/api';
 import { useAsync, useDebounced } from '@/lib/hooks';
@@ -88,7 +88,7 @@ function ImportModal({ open, onClose, onDone }: { open: boolean; onClose: () => 
 
   const okCount = rows.filter((r) => r.ok).length;
   return (
-    <Modal open={open} onClose={close} wide title="Nhập danh sách học sinh" description="Tệp CSV hoặc XLSX có các cột: Họ và tên, Lớp (tùy chọn). Tài khoản được đánh số hs1, hs2… theo thứ tự bảng chữ cái của tên. Học sinh tự nhập SBD khi đăng ký phúc khảo."
+    <Modal open={open} onClose={close} persistent={busy || !!creds} wide title="Nhập danh sách học sinh" description="Tệp CSV hoặc XLSX có các cột: Họ và tên, Lớp (tùy chọn). Tài khoản được đánh số hs1, hs2… theo thứ tự bảng chữ cái của tên. Học sinh tự nhập SBD khi đăng ký phúc khảo."
       footer={creds ? <Button onClick={close}>Hoàn tất</Button> : <><Button variant="secondary" onClick={close}>Hủy</Button><Button disabled={!okCount} loading={busy && rows.length > 0} onClick={importNow}>Tạo {okCount} tài khoản</Button></>}>
       <input ref={ref} type="file" accept=".csv,.xlsx,text/csv" className="sr-only" aria-label="Chọn tệp danh sách học sinh" onChange={(e) => { const f = e.target.files?.[0]; if (f) void load(f); e.target.value = ''; }} />
       {error && <div className="mb-3"><Notice tone="error">{error}</Notice></div>}
@@ -115,11 +115,11 @@ function StudentForm({ student, open, onClose, onSaved }: { student: StudentRow 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [seen, setSeen] = useState<string | null>(null);
+  const [dup, setDup] = useState(false);
   if (seen !== (open ? (student?.id ?? 'new') : null)) {
     setSeen(open ? (student?.id ?? 'new') : null);
-    if (open) { setV(student ? { fullName: student.fullName, className: student.className } : { fullName: '', className: '12A4' }); setErrors({}); }
+    if (open) { setV(student ? { fullName: student.fullName, className: student.className } : { fullName: '', className: '12A4' }); setErrors({}); setDup(false); }
   }
-  const [dup, setDup] = useState(false);
   const save = async (allowDuplicateName = false) => {
     const parsed = studentInputSchema.safeParse(v);
     if (!parsed.success) { setErrors(Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0]), i.message]))); return; }
@@ -137,7 +137,7 @@ function StudentForm({ student, open, onClose, onSaved }: { student: StudentRow 
     <Modal open={open} onClose={onClose} title={student ? 'Sửa thông tin học sinh' : 'Thêm học sinh'} footer={<><Button variant="secondary" onClick={onClose}>Hủy</Button><Button loading={busy} onClick={() => void save(dup)}>{dup ? 'Vẫn tạo' : 'Lưu'}</Button></>}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save(dup); }}>
         {errors._ && <Notice tone="error">{errors._}</Notice>}
-        <Field label="Họ và tên" required error={errors.fullName}>{(id, inv) => <Input id={id} aria-invalid={inv} value={v.fullName} onChange={(e) => setV({ ...v, fullName: e.target.value })} />}</Field>
+        <Field label="Họ và tên" required error={errors.fullName}>{(id, inv) => <Input id={id} aria-invalid={inv} value={v.fullName} onChange={(e) => { setV({ ...v, fullName: e.target.value }); setDup(false); }} />}</Field>
         <Field label="Lớp" error={errors.className}>{(id) => <Input id={id} value={v.className} onChange={(e) => setV({ ...v, className: e.target.value })} />}</Field>
         {!student && <p className="text-xs text-muted">SBD do học sinh tự nhập khi đăng ký phúc khảo. Tên đăng nhập (hs + số thứ tự kế tiếp) và mật khẩu ban đầu được tạo tự động.</p>}
       </form>
@@ -152,6 +152,8 @@ export function StudentsPage() {
   const [page, setPage] = useState(1);
   const dq = useDebounced(q);
   const list = useAsync(() => api.get<Page<StudentRow>>(`/students${qs({ q: dq, status, page, pageSize: 20 })}`), [dq, status, page]);
+  // Processing the last rows of the final page leaves it empty: step back instead of showing "nothing found".
+  useEffect(() => { if (!list.loading && page > 1 && list.data?.items.length === 0) setPage(page - 1); }, [list.loading, list.data, page]);
   const [form, setForm] = useState<StudentRow | null | 'new'>(null);
   const [importing, setImporting] = useState(false);
   const [creds, setCreds] = useState<{ items: Credential[]; title: string } | null>(null);
@@ -199,7 +201,7 @@ export function StudentsPage() {
       </Card>
       <StudentForm open={form !== null} student={form === 'new' ? null : form} onClose={() => setForm(null)} onSaved={(c) => { list.reload(); if (c) setCreds({ title: 'Đã tạo tài khoản.', items: [c] }); }} />
       <ImportModal open={importing} onClose={() => setImporting(false)} onDone={list.reload} />
-      <Modal open={!!creds} onClose={() => setCreds(null)} wide title="Thông tin đăng nhập" footer={<Button onClick={() => setCreds(null)}>Đóng</Button>}>{creds && <CredentialBox {...creds} />}</Modal>
+      <Modal persistent open={!!creds} onClose={() => setCreds(null)} wide title="Thông tin đăng nhập" footer={<Button onClick={() => setCreds(null)}>Đóng</Button>}>{creds && <CredentialBox {...creds} />}</Modal>
       <ConfirmDialog open={!!toggle} loading={busy} danger={toggle?.status === 'ACTIVE'} title={toggle?.status === 'ACTIVE' ? 'Vô hiệu hóa tài khoản?' : 'Kích hoạt lại tài khoản?'} confirmLabel={toggle?.status === 'ACTIVE' ? 'Vô hiệu hóa' : 'Kích hoạt'}
         message={toggle ? `${toggle.fullName} ${toggle.status === 'ACTIVE' ? 'sẽ bị đăng xuất và không thể đăng nhập.' : 'sẽ có thể đăng nhập lại.'}` : ''} onConfirm={confirmToggle} onClose={() => setToggle(null)} />
       <ConfirmDialog open={!!reset} loading={busy} title="Đặt lại mật khẩu?" confirmLabel="Đặt lại" message={reset ? `Mật khẩu mới ngẫu nhiên sẽ được tạo cho ${reset.fullName}. Học sinh phải đổi mật khẩu ở lần đăng nhập tiếp theo.` : ''} onConfirm={confirmReset} onClose={() => setReset(null)} />

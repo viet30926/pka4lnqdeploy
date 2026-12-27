@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   BookOpen, CalendarRange, ClipboardCheck, FileSpreadsheet, FlaskConical, GraduationCap, KeyRound, LayoutDashboard, LogOut, Menu, ScrollText,
@@ -77,6 +77,12 @@ export function AppShell() {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const loc = useLocation();
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
   const sidebar = 'bg-gradient-to-b from-navy-950 via-navy-900 to-navy-800';
   return (
     <div className="min-h-dvh lg:pl-64">

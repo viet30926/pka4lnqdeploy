@@ -37,16 +37,16 @@ const SELECT = `SELECT p.id, p.name, p.academic_year AS academicYear, p.descript
   FROM exam_periods p`;
 
 /** Single source of truth for "can students register right now" — always uses server time. */
-export function isAccepting(p: { status: string; registrationDeadline: string }, now = Date.now()): boolean {
-  return p.status === 'OPEN' && now <= Date.parse(p.registrationDeadline);
+export function isAccepting(p: { status: string; registrationDeadline: string; startsAt?: string | null }, now = Date.now()): boolean {
+  return p.status === 'OPEN' && now <= Date.parse(p.registrationDeadline) && !(p.startsAt && now < Date.parse(p.startsAt));
 }
 
-async function loadSubjects(env: Env, periodIds: string[]) {
+async function loadSubjects(env: Env, periodIds: string[], activeOnly: boolean) {
   const map = new Map<string, { id: string; name: string }[]>();
   if (!periodIds.length) return map;
   const { results } = await env.DB.prepare(
     `SELECT eps.period_id AS periodId, s.id, s.name FROM exam_period_subjects eps
-     JOIN subjects s ON s.id = eps.subject_id WHERE eps.period_id IN (${periodIds.map(() => '?').join(',')})
+     JOIN subjects s ON s.id = eps.subject_id WHERE eps.period_id IN (${periodIds.map(() => '?').join(',')})${activeOnly ? ' AND s.is_active = 1' : ''}
      ORDER BY s.sort_order, s.name`,
   )
     .bind(...periodIds)
@@ -79,7 +79,7 @@ periods.get('/', async (c) => {
     ? c.env.DB.prepare(`${SELECT} ORDER BY p.created_at DESC`)
     : c.env.DB.prepare(`${SELECT} WHERE p.status = 'OPEN' AND p.is_demo = ? ORDER BY p.created_at DESC`).bind(user.isDemo ? 1 : 0)
   ).all<PeriodRow>();
-  const subs = await loadSubjects(c.env, results.map((r) => r.id));
+  const subs = await loadSubjects(c.env, results.map((r) => r.id), !staff);
   return c.json({ items: results.map((r) => toDto(r, subs.get(r.id) ?? [], staff)) });
 });
 
@@ -93,7 +93,7 @@ periods.get('/:id', async (c) => {
   const staff = c.get('user').role !== 'STUDENT';
   const row = await findPeriod(c, c.req.param('id'));
   if (!staff && (row.status !== 'OPEN' || (row.isDemo === 1) !== c.get('user').isDemo)) throw new ApiError(404, 'Không tìm thấy đợt phúc khảo.', 'NOT_FOUND');
-  const subs = await loadSubjects(c.env, [row.id]);
+  const subs = await loadSubjects(c.env, [row.id], !staff);
   return c.json(toDto(row, subs.get(row.id) ?? [], staff));
 });
 

@@ -459,3 +459,92 @@ describe('admin system test and demo sandbox', () => {
     expect((await teacher.get('/api/requests/summary')).data.total).toBe(4);
   });
 });
+
+describe('audit fixes', () => {
+  let pid: string;
+  const submit = (c: Client, subjectId: string, examNumber: string) =>
+    c.call('POST', '/api/requests', proofForm({ periodId: pid, examNumber, paymentMethod: 'CASH', items: [{ subjectId, publishedScore: '7', component: 'ESSAY' }] }));
+  const act = (id: string, action: string) => teacher.post(`/api/requests/${id}/action`, { action, message: 'x' });
+  const read = async (id: string) => (await teacher.get(`/api/requests/${id}`)).data;
+  const resubmit = (c: Client, id: string, examNumber: string) =>
+    c.call('POST', `/api/requests/${id}/resubmit`, proofForm({ examNumber, publishedScore: '7', component: 'ESSAY', paymentMethod: 'CASH' }));
+
+  it('keeps one verified SBD per student and re-verifies after an SBD change', async () => {
+    const created = await teacher.post('/api/periods', { name: 'Đợt sửa lỗi', academicYear: '2026-2027', registrationDeadline: new Date(Date.now() + 86_400_000).toISOString(), subjectIds: [toan, van, anh] });
+    pid = created.data.id;
+    await teacher.post(`/api/periods/${pid}/status`, { status: 'OPEN' });
+    const a = await loginStudent(0);
+    const b = await loginStudent(1);
+    const a1 = (await submit(a, toan, '700')).data.ids[0];
+    await act(a1, 'REJECT');
+    const a2 = await submit(a, van, '701'); // a rejected request no longer pins the old SBD
+    expect(a2.status).toBe(201);
+    const b1 = (await submit(b, toan, '700')).data.ids[0];
+    expect((await act(b1, 'VERIFY')).status).toBe(200);
+    expect((await act(a1, 'VERIFY')).status).toBe(200); // comes back with the current SBD, not the released one
+    expect((await read(a1)).examNumber).toBe('701');
+    await act(a2.data.ids[0], 'REQUEST_UPDATE');
+    await ctx.db.prepare("UPDATE exam_periods SET status = 'CLOSED', registration_deadline = ? WHERE id = ?").bind(new Date(Date.now() - 60_000).toISOString(), pid).run();
+    expect((await resubmit(a, a2.data.ids[0], '702')).status).toBe(200); // allowed after the deadline
+    expect(await read(a1)).toMatchObject({ status: 'PENDING_VERIFICATION', examNumber: '702' });
+  });
+
+  it('blocks verifying an SBD already verified for someone else', async () => {
+    await ctx.db.prepare("UPDATE exam_periods SET status = 'OPEN', registration_deadline = ? WHERE id = ?").bind(new Date(Date.now() + 86_400_000).toISOString(), pid).run();
+    const c = await loginStudent(2);
+    const c1 = (await submit(c, toan, '800')).data.ids[0];
+    await act(c1, 'REJECT');
+    const d = (await submit(await loginStudent(3), toan, '800')).data.ids[0];
+    await act(d, 'VERIFY');
+    const res = await act(c1, 'VERIFY');
+    expect(res.status).toBe(409);
+    expect(res.data.code).toBe('DUPLICATE_EXAM_NUMBER');
+  });
+
+  it('protects the Excel template', async () => {
+    expect((await new Client(ctx).get('/templates/review-template.xlsx')).status).toBe(401);
+    expect((await (await loginStudent(0)).get('/templates/review-template.xlsx')).status).toBe(403);
+  });
+
+  it('wipes demo data after a demo account changed its password', async () => {
+    const demo = await admin.post('/api/admin/demo');
+    const d = new Client(ctx);
+    await d.login('demo1', demo.data.password);
+    await d.post('/api/auth/change-password', { currentPassword: demo.data.password, newPassword: 'Demo123456', confirmPassword: 'Demo123456' });
+    expect((await admin.call('DELETE', '/api/admin/demo')).status).toBe(200);
+  });
+
+  it('does not let strangers lock an account out', async () => {
+    for (let i = 0; i < 25; i++) await new Client(ctx).login('admin', 'sai-mat-khau');
+    expect((await new Client(ctx).login('admin', ADMIN_PW)).status).toBe(200);
+    const stranger = new Client(ctx);
+    await stranger.login('admin', 'sai-mat-khau');
+    expect((await stranger.login('admin', 'sai-mat-khau')).status).toBe(429);
+  });
+});
+
+describe('six review subjects and re-audit fixes', () => {
+  it('offers exactly the six subjects and rejects near-duplicate names', async () => {
+    const items = (await teacher.get('/api/subjects')).data.items;
+    expect(items.filter((s: any) => s.isActive).map((s: any) => s.name).sort())
+      .toEqual(['Hóa học', 'Lịch sử', 'Ngữ văn', 'Tiếng Anh', 'Toán', 'Vật lí']);
+    expect((await teacher.call('POST', '/api/subjects', { name: 'Hoá Học' })).status).toBe(409);
+    expect((await teacher.call('PATCH', `/api/subjects/${toan}`, { name: 'NGỮ VĂN' })).status).toBe(409);
+  });
+  it('rejects impossible academic years and start times', async () => {
+    const base = { name: 'Thử', academicYear: '2026-2027', registrationDeadline: '2027-01-01T00:00:00Z', subjectIds: [toan] };
+    expect((await teacher.call('POST', '/api/periods', { ...base, academicYear: '2030-2001' })).status).toBe(400);
+    expect((await teacher.call('POST', '/api/periods', { ...base, startsAt: '2027-02-01T00:00:00Z' })).status).toBe(400);
+  });
+});
+
+describe('completed periods', () => {
+  it('tells the teacher UI that no update can be requested', async () => {
+    const [item] = (await teacher.get('/api/requests')).data.items;
+    const setStatus = (status: string) => teacher.post(`/api/periods/${item.periodId}/status`, { status });
+    await setStatus('CLOSED');
+    expect((await teacher.get(`/api/requests/${item.id}`)).data.canRequestUpdate).toBe(true);
+    await setStatus('COMPLETED');
+    expect((await teacher.get(`/api/requests/${item.id}`)).data.canRequestUpdate).toBe(false);
+  });
+});

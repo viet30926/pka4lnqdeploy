@@ -51,6 +51,7 @@ export interface ReviewRequest {
   createdAt: string;
   updatedAt: string;
   canResubmit: boolean;
+  canRequestUpdate: boolean;
   events?: { id: string; action: string; fromStatus: string | null; toStatus: string; message: string; createdAt: string; actorName: string | null; actorRole: string | null }[];
 }
 export interface Page<T> { items: T[]; total: number; page: number; pageSize: number }

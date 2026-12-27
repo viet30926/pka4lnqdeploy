@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from './env';
 import { ApiError } from './lib/http';
-import { originCheck, requireAuth, securityHeaders } from './middleware';
+import { originCheck, requireAuth, securityHeaders, staffOnly } from './middleware';
 import { privateAuth, publicAuth } from './routes/auth';
 import { admin } from './routes/admin';
 import { periods } from './routes/periods';
@@ -30,6 +30,18 @@ protectedApi.route('/admin', admin);
 api.route('/', protectedApi);
 
 app.route('/api', api);
+
+// The school's Excel template contains staff names: only teachers and administrators may download it.
+app.get('/templates/*', requireAuth, staffOnly, async (c) => {
+  const res = await c.env.ASSETS!.fetch(c.req.raw);
+  const out = new Response(res.body, res);
+  out.headers.set('Cache-Control', 'private, no-store');
+  // The export page checks the type; the assets binding does not always send one. A missing file comes back as the SPA's HTML.
+  if (c.req.path.endsWith('.xlsx') && !out.headers.get('Content-Type')?.includes('html')) {
+    out.headers.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  }
+  return out;
+});
 
 app.notFound((c) => c.json({ error: 'Không tìm thấy tài nguyên.', code: 'NOT_FOUND' }, 404));
 

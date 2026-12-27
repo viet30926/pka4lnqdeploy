@@ -94,7 +94,8 @@ export const periodSchema = z.object({
     .string()
     .trim()
     .regex(/^\d{4}\s*-\s*\d{4}$/, 'Năm học theo dạng 2026-2027.')
-    .transform((v) => v.replace(/\s+/g, '')),
+    .transform((v) => v.replace(/\s+/g, ''))
+    .refine((v) => Number(v.slice(5)) === Number(v.slice(0, 4)) + 1, 'Năm sau phải liền sau năm trước, ví dụ 2026-2027.'),
   description: z.string().trim().max(1000).default(''),
   startsAt: isoDate.nullable().optional(),
   registrationDeadline: isoDate,
@@ -105,6 +106,9 @@ export const periodSchema = z.object({
   accountHolder: z.string().trim().max(100).default(''),
   accountNumber: z.string().trim().max(40).default(''),
   transferDescription: z.string().trim().max(200).default(''),
+}).refine((v) => !v.startsAt || Date.parse(v.startsAt) < Date.parse(v.registrationDeadline), {
+  path: ['registrationDeadline'],
+  message: 'Hạn đăng ký phải sau thời gian bắt đầu.',
 });
 export type PeriodInput = z.infer<typeof periodSchema>;
 

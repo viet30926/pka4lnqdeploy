@@ -35,13 +35,18 @@ type Row = Record<string, unknown> & {
 };
 
 function toDto(row: Row) {
-  const { periodStatus, registrationDeadline, ...rest } = row;
+  const { periodStatus, ...rest } = row;
+  delete (rest as Partial<Row>).registrationDeadline;
   return {
     ...rest,
     hasProof: row.hasProof === 1,
-    canResubmit: row.status === 'NEEDS_UPDATE' && isAccepting({ status: periodStatus, registrationDeadline }),
+    canResubmit: row.status === 'NEEDS_UPDATE' && canEdit(periodStatus),
+    canRequestUpdate: canEdit(periodStatus),
   };
 }
+
+/** A teacher-requested update stays possible after the deadline or closing, until the period is completed. */
+const canEdit = (periodStatus: string) => periodStatus === 'OPEN' || periodStatus === 'CLOSED';
 
 async function currentStudentId(env: Env, userId: string): Promise<string> {
   const row = await env.DB.prepare('SELECT id FROM students WHERE user_id = ?').bind(userId).first<{ id: string }>();
@@ -177,14 +182,14 @@ async function readPayload(c: Context<AppEnv>): Promise<{ payload: unknown; file
   return { payload, file: form.get('proof') };
 }
 
-async function fetchPeriodForStudent(env: Env, periodId: string, isDemo: boolean) {
-  const period = await env.DB.prepare('SELECT id, name, status, registration_deadline AS registrationDeadline, is_demo AS isDemo FROM exam_periods WHERE id = ?')
+async function fetchPeriodForStudent(env: Env, periodId: string, isDemo: boolean, resubmitting = false) {
+  const period = await env.DB.prepare('SELECT id, name, status, starts_at AS startsAt, registration_deadline AS registrationDeadline, is_demo AS isDemo FROM exam_periods WHERE id = ?')
     .bind(periodId)
-    .first<{ id: string; name: string; status: string; registrationDeadline: string; isDemo: number }>();
+    .first<{ id: string; name: string; status: string; startsAt: string | null; registrationDeadline: string; isDemo: number }>();
   if (!period || period.status === 'DRAFT' || (period.isDemo === 1) !== isDemo) throw new ApiError(404, 'Không tìm thấy đợt phúc khảo.', 'NOT_FOUND');
   // Server-side deadline enforcement (server clock, absolute instants — timezone independent).
-  if (!isAccepting(period)) {
-    throw new ApiError(403, 'Đợt phúc khảo đã đóng hoặc đã hết hạn đăng ký.', 'REGISTRATION_CLOSED');
+  if (!(resubmitting ? canEdit(period.status) : isAccepting(period))) {
+    throw new ApiError(403, 'Đợt phúc khảo chưa mở, đã đóng hoặc đã hết hạn đăng ký.', 'REGISTRATION_CLOSED');
   }
   return period;
 }
@@ -270,7 +275,7 @@ async function assertExamNumber(env: Env, periodId: string, studentId: string, e
     });
   }
   if (changing) return;
-  const mine = await env.DB.prepare(`SELECT exam_number AS n FROM review_requests WHERE period_id = ? AND student_id = ? AND exam_number <> '' LIMIT 1`)
+  const mine = await env.DB.prepare(`SELECT exam_number AS n FROM review_requests WHERE period_id = ? AND student_id = ? AND exam_number <> '' AND status <> 'REJECTED' LIMIT 1`)
     .bind(periodId, studentId)
     .first<{ n: string }>();
   if (mine && mine.n !== examNumber) {
@@ -292,7 +297,7 @@ requests.post('/:id/resubmit', studentOnly, async (c) => {
   const { payload, file } = await readPayload(c);
   const body = parseWith(resubmitRequestSchema, payload);
   if (row.status !== 'NEEDS_UPDATE') throw new ApiError(409, 'Yêu cầu này hiện không thể chỉnh sửa.', 'NOT_EDITABLE');
-  await fetchPeriodForStudent(c.env, row.periodId as string, user.isDemo);
+  await fetchPeriodForStudent(c.env, row.periodId as string, user.isDemo, true);
 
   const score = parseScore(body.publishedScore);
   if (!score.ok) throw new ApiError(400, score.error, 'VALIDATION');
@@ -324,9 +329,18 @@ requests.post('/:id/resubmit', studentOnly, async (c) => {
     .run();
   if (!res.meta.changes) throw new ApiError(409, 'Yêu cầu này hiện không thể chỉnh sửa.', 'NOT_EDITABLE');
   // A student has one SBD per exam: keep every registration of this period consistent when it is corrected.
-  await c.env.DB.prepare('UPDATE review_requests SET exam_number = ? WHERE period_id = ? AND student_id = ? AND exam_number <> ?')
-    .bind(examNumber, row.periodId, row.studentId, examNumber)
-    .run();
+  // Already verified ones go back to the teacher, because what was verified has changed.
+  const others = [row.periodId, row.studentId, row.id, examNumber] as const;
+  const stale = `period_id = ? AND student_id = ? AND id <> ? AND status = 'VERIFIED' AND exam_number <> ?`;
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO review_request_events (id, request_id, action, from_status, to_status, actor_user_id, message, created_at)
+       SELECT lower(hex(randomblob(16))), id, 'RESUBMIT', 'VERIFIED', 'PENDING_VERIFICATION', ?, 'Đổi SBD từ ' || exam_number || ' sang ' || ? || ', cần xác minh lại.', ?
+       FROM review_requests WHERE ${stale}`,
+    ).bind(user.id, examNumber, now, ...others),
+    c.env.DB.prepare(`UPDATE review_requests SET status = 'PENDING_VERIFICATION', verified_by = NULL, verified_at = NULL, updated_at = ? WHERE ${stale}`).bind(now, ...others),
+    c.env.DB.prepare('UPDATE review_requests SET exam_number = ? WHERE period_id = ? AND student_id = ? AND exam_number <> ?').bind(examNumber, row.periodId, row.studentId, examNumber),
+  ]);
   await c.env.DB.prepare(
     `INSERT INTO review_request_events (id, request_id, action, from_status, to_status, actor_user_id, message, created_at)
      VALUES (?, ?, 'RESUBMIT', 'NEEDS_UPDATE', 'PENDING_VERIFICATION', ?, '', ?)`,
@@ -368,21 +382,49 @@ requests.post('/:id/action', staffOnly, async (c) => {
     });
   }
   if (!rule.from.includes(row.status)) throw new ApiError(409, 'Trạng thái hiện tại không cho phép thao tác này.', 'BAD_TRANSITION');
+  if (rule.to === 'NEEDS_UPDATE') {
+    const p = await c.env.DB.prepare('SELECT status FROM exam_periods WHERE id = ?').bind(row.periodId).first<{ status: string }>();
+    if (!p || !canEdit(p.status)) throw new ApiError(409, 'Đợt này không còn cho học sinh sửa đơn nên không thể yêu cầu bổ sung.', 'PERIOD_LOCKED');
+  }
+
+  // A rejected request released its SBD: when it comes back, take the SBD the student uses now.
+  let examNumber = row.examNumber as string;
+  let message = body.message;
+  if (row.status === 'REJECTED') {
+    const current = await c.env.DB.prepare(`SELECT exam_number AS n FROM review_requests WHERE period_id = ? AND student_id = ? AND status <> 'REJECTED' LIMIT 1`)
+      .bind(row.periodId, row.studentId)
+      .first<{ n: string }>();
+    if (current && current.n !== examNumber) {
+      message = `${message} (SBD cập nhật từ ${examNumber} thành ${current.n}.)`.trim();
+      examNumber = current.n;
+    }
+  }
+  if (rule.to === 'VERIFIED') {
+    const clash = await c.env.DB.prepare(
+      `SELECT st.full_name AS name FROM review_requests r JOIN students st ON st.id = r.student_id
+       WHERE r.period_id = ? AND r.exam_number = ? AND r.student_id <> ? AND r.status = 'VERIFIED' LIMIT 1`,
+    )
+      .bind(row.periodId, examNumber, row.studentId)
+      .first<{ name: string }>();
+    if (clash) {
+      throw new ApiError(409, `SBD ${examNumber} đã được xác minh cho ${clash.name}. Hãy yêu cầu học sinh ghi sai SBD cập nhật trước.`, 'DUPLICATE_EXAM_NUMBER');
+    }
+  }
 
   const now = nowIso();
   const verifying = rule.to === 'VERIFIED';
   const res = await c.env.DB.prepare(
     `UPDATE review_requests SET status = ?, teacher_message = ?, export_note = COALESCE(?, export_note),
-       verified_by = ?, verified_at = ?, updated_at = ? WHERE id = ? AND status = ?`,
+       verified_by = ?, verified_at = ?, updated_at = ?, exam_number = ? WHERE id = ? AND status = ?`,
   )
-    .bind(rule.to, body.message, body.exportNote ?? null, verifying ? user.id : null, verifying ? now : null, now, row.id, row.status)
+    .bind(rule.to, body.message, body.exportNote ?? null, verifying ? user.id : null, verifying ? now : null, now, examNumber, row.id, row.status)
     .run();
   if (!res.meta.changes) throw new ApiError(409, 'Yêu cầu vừa được cập nhật bởi người khác. Hãy tải lại.', 'CONFLICT');
   await c.env.DB.batch([
     c.env.DB.prepare(
       `INSERT INTO review_request_events (id, request_id, action, from_status, to_status, actor_user_id, message, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(crypto.randomUUID(), row.id, body.action, row.status, rule.to, user.id, body.message, now),
+    ).bind(crypto.randomUUID(), row.id, body.action, row.status, rule.to, user.id, message, now),
     auditStatement(c.env, user.id, `REQUEST_${body.action}`, 'review_request', row.id, { from: row.status, to: rule.to }),
   ]);
   return c.json({ ok: true, status: rule.to });

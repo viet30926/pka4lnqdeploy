@@ -114,6 +114,8 @@ async function wipeDemo(env: Env) {
     }
   }
   await env.DB.batch([
+    // A demo account that changed its password is referenced by the audit log; detach it so it can be deleted.
+    env.DB.prepare('UPDATE audit_logs SET actor_user_id = NULL WHERE actor_user_id IN (SELECT id FROM users WHERE is_demo = 1)'),
     env.DB.prepare('DELETE FROM review_requests WHERE period_id IN (SELECT id FROM exam_periods WHERE is_demo = 1)'),
     env.DB.prepare('DELETE FROM exam_periods WHERE is_demo = 1'),
     env.DB.prepare('DELETE FROM users WHERE is_demo = 1'), // students and sessions cascade
@@ -141,16 +143,20 @@ admin.post('/demo', async (c) => {
       'Đây là thông tin mẫu cho video hướng dẫn, không chuyển khoản thật.', c.get('user').id, now, now),
     ...subjects.map((s) => env.DB.prepare('INSERT INTO exam_period_subjects (period_id, subject_id) VALUES (?, ?)').bind(periodId, s.id)),
   ];
+  // A staff account may already be called "demo1": skip taken names.
+  const taken = new Set((await env.DB.prepare("SELECT username FROM users WHERE username LIKE 'demo%'").all<{ username: string }>()).results.map((r) => r.username));
+  let n = 0;
   const studentIds: string[] = [];
-  DEMO_NAMES.forEach((name, i) => {
+  DEMO_NAMES.forEach((name) => {
     const userId = crypto.randomUUID();
     const studentId = crypto.randomUUID();
     studentIds.push(studentId);
+    do n++; while (taken.has(`demo${n}`));
     stmts.push(
       env.DB.prepare(
         `INSERT INTO users (id, username, password_hash, role, full_name, status, must_change_password, created_at, updated_at, is_demo)
          VALUES (?, ?, ?, 'STUDENT', ?, 'ACTIVE', 0, ?, ?, 1)`,
-      ).bind(userId, `demo${i + 1}`, hash, name, now, now),
+      ).bind(userId, `demo${n}`, hash, name, now, now),
       env.DB.prepare('INSERT INTO students (id, user_id, student_number, full_name, class_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(studentId, userId, studentId, name, '12A4', now, now),
     );
   });

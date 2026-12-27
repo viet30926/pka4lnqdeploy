@@ -1,14 +1,14 @@
 import type { StudentInput } from '../../shared/schemas';
 import { XLSX_MIME, downloadBlob } from './utils';
+import { toStudents, type ParsedRow } from '../../shared/studentList';
 
-export interface ParsedRow { fullName: string; className: string }
-
-const norm = (v: string) => v.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]/g, '');
+export type { ParsedRow };
 
 function parseCsv(text: string): string[][] {
   const clean = text.replace(/^\uFEFF/, '');
-  const firstLine = clean.split(/\r?\n/, 1)[0] ?? '';
-  const delim = [';', '\t', ','].map((d) => [d, firstLine.split(d).length] as const).sort((a, b) => b[1] - a[1])[0]![0];
+  // Look past title lines, which often hold no separator at all.
+  const head = clean.split(/\r?\n/, 10);
+  const delim = [';', '\t', ','].map((d) => [d, Math.max(...head.map((l) => l.split(d).length))] as const).sort((a, b) => b[1] - a[1])[0]![0];
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';
@@ -53,28 +53,24 @@ async function parseXlsx(buffer: ArrayBuffer): Promise<string[][]> {
   return rows;
 }
 
+// file.text() would silently turn ANSI Vietnamese into "�" and create accounts with broken names.
+async function readUtf8(file: File): Promise<string> {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+  } catch {
+    throw new Error('Tệp CSV không dùng mã UTF-8 nên sẽ lỗi dấu tiếng Việt. Khi lưu trong Excel hãy chọn “CSV UTF-8”, hoặc nhập tệp .xlsx.');
+  }
+}
+
 /** Reads CSV/XLSX. Detects a header row (Họ và tên / Lớp; an SBD column is ignored); otherwise assumes that column order. */
 export async function parseStudentFile(file: File): Promise<ParsedRow[]> {
   if (file.size > 2 * 1024 * 1024) throw new Error('Tệp quá lớn (tối đa 2 MB).');
   const isXlsx = /\.xlsx$/i.test(file.name);
   if (!isXlsx && !/\.(csv|txt)$/i.test(file.name)) throw new Error('Chỉ hỗ trợ tệp .csv hoặc .xlsx.');
-  const rows = (isXlsx ? await parseXlsx(await file.arrayBuffer()) : parseCsv(await file.text()))
+  const rows = (isXlsx ? await parseXlsx(await file.arrayBuffer()) : parseCsv(await readUtf8(file)))
     .map((r) => r.map((c) => c.trim()))
     .filter((r) => r.some(Boolean));
-  if (!rows.length) return [];
-  let name = 0, cls = 1, start = 0;
-  const head = rows[0]!.map(norm);
-  const find = (...keys: string[]) => head.findIndex((h) => keys.some((k) => h === k));
-  const hn = find('hovaten', 'hoten', 'hotenhocsinh', 'ten');
-  if (hn >= 0) {
-    name = hn; start = 1;
-    const hc = find('lop', 'tenlop');
-    cls = hc >= 0 ? hc : -1;
-  }
-  return rows.slice(start).map((r) => ({
-    fullName: (r[name] ?? '').replace(/\s+/g, ' '),
-    className: (cls >= 0 ? r[cls] : '') || '12A4',
-  }));
+  return toStudents(rows);
 }
 
 export interface Credential { fullName: string; className: string; username: string; password: string }

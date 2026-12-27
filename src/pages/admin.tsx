@@ -46,7 +46,7 @@ export function UsersPage() {
           <Field label="Tên đăng nhập" required hint="3–32 ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang.">{(id) => <Input id={id} autoCapitalize="none" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />}</Field>
           <Field label="Vai trò">{(id) => <Select id={id} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as 'TEACHER' | 'ADMIN' })}><option value="TEACHER">Giáo viên</option><option value="ADMIN">Quản trị viên</option></Select>}</Field></div>
       </Modal>
-      <Modal open={!!secret} onClose={() => setSecret(null)} title="Mật khẩu ban đầu" footer={<Button onClick={() => setSecret(null)}>Đã lưu lại</Button>}>
+      <Modal persistent open={!!secret} onClose={() => setSecret(null)} title="Mật khẩu ban đầu" footer={<Button onClick={() => setSecret(null)}>Đã lưu lại</Button>}>
         {secret && <div className="space-y-3"><Notice tone="warn">Mật khẩu chỉ hiển thị một lần. Người dùng sẽ phải đổi mật khẩu khi đăng nhập lần đầu.</Notice>
           <dl className="space-y-2 rounded-xl bg-slate-50 p-4 text-sm"><div className="flex justify-between"><dt className="text-muted">Tên đăng nhập</dt><dd className="font-mono font-semibold">{secret.username}</dd></div><div className="flex justify-between"><dt className="text-muted">Mật khẩu</dt><dd className="font-mono font-semibold">{secret.password}</dd></div></dl></div>}
       </Modal>
